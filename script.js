@@ -2,7 +2,7 @@
 const nameInput = document.querySelector("#name");
 const second = document.querySelector(".second");
 
-let currentRequest = null;
+let controller;
 
 function generate(key, value, type = "text") {
     const keyDiv = document.createElement("div");
@@ -12,12 +12,12 @@ function generate(key, value, type = "text") {
     const valueDiv = document.createElement("div");
     valueDiv.className = "value";
 
-    if (type === "image") {
+    if (type === "image" && value) {
         const img = document.createElement("img");
         img.src = value;
         img.alt = "Country Flag";
         valueDiv.appendChild(img);
-    } else if (type === "link") {
+    } else if (type === "link" && value) {
         const a = document.createElement("a");
         a.href = value;
         a.target = "_blank";
@@ -28,105 +28,133 @@ function generate(key, value, type = "text") {
         valueDiv.textContent = value ?? "N/A";
     }
 
-    const itemsDiv = document.createElement("div");
-    itemsDiv.className = "items";
-    itemsDiv.append(keyDiv, valueDiv);
+    const items = document.createElement("div");
+    items.className = "items";
+    items.append(keyDiv, valueDiv);
 
-    second.appendChild(itemsDiv);
+    second.appendChild(items);
 }
 
-function showCountry(country) {
-    generate("Official Name", country.name?.official);
-    generate("Common Name", country.name?.common);
-    generate("Capital", country.capital?.join(", ") || "N/A");
+function showCountry(x) {
 
-    const currencies = country.currencies
-        ? Object.values(country.currencies)
-            .map(c => `${c.name} (${c.symbol || "N/A"})`)
-            .join(", ")
-        : "N/A";
-
-    generate("Currencies", currencies);
-    generate("Flag", country.flags?.png, "image");
-    generate("Area", country.area?.toLocaleString() + " km²");
-    generate("Population", country.population?.toLocaleString());
-    generate("Region", country.region);
-    generate("Subregion", country.subregion);
-    generate("Continents", country.continents?.join(", "));
-    generate("Timezones", country.timezones?.join(", "));
-    generate("Languages",
-        country.languages
-            ? Object.values(country.languages).join(", ")
-            : "N/A"
+    generate("Name", x.name);
+    generate("Capital", x.capital);
+    generate(
+        "Currencies",
+        x.currencies?.map(c =>
+            `${c.name} (${c.symbol || "N/A"})`
+        ).join(", ")
     );
 
-    generate("Landlocked", String(country.landlocked));
-    generate("Independent", String(country.independent));
-    generate("UN Member", String(country.unMember));
+    generate("Flag", x.flags?.png || x.flags?.svg, "image");
 
-    if (country.maps?.googleMaps) {
-        generate("Maps", country.maps.googleMaps, "link");
+    generate("Area", x.area?.toLocaleString() + " km²");
+    generate("Population", x.population?.toLocaleString());
+    generate("Region", x.region);
+    generate("Subregion", x.subregion);
+
+    generate("Timezones", x.timezones?.join(", "));
+
+    generate(
+        "Languages",
+        x.languages?.map(l => l.name).join(", ")
+    );
+
+    generate("Native Name", x.nativeName);
+    generate("Country Code", x.alpha2Code);
+    generate("Calling Codes", x.callingCodes?.join(", "));
+
+    generate("Landlocked", String(x.landlocked));
+    generate("Independent", String(x.independent));
+    generate("UN Member", String(x.unMember));
+
+    generate("Continents", x.region);
+
+    if (x.maps?.googleMaps) {
+        generate("Maps", x.maps.googleMaps, "link");
     }
 }
 
 async function getAPIData() {
+
     const country = nameInput.value.trim();
 
     if (!country) {
         second.innerHTML = "";
         generate("Message", "Please enter a country name.");
-        nameInput.focus();
         return;
     }
 
-    // Cancel an older search if a new one starts
-    if (currentRequest) {
-        currentRequest.abort();
+    if (controller) {
+        controller.abort();
     }
 
-    currentRequest = new AbortController();
+    controller = new AbortController();
+    const thisController = controller;
 
     second.innerHTML = "";
     generate("Status", "Loading...");
 
     try {
-        const response = await fetch(
-            `https://restcountries.com/v3.1/name/${encodeURIComponent(country)}`,
-            { signal: currentRequest.signal }
-        );
+
+        const url =
+            `https://countries.dev/name/${encodeURIComponent(country)}?full=true`;
+
+        const response = await fetch(url, {
+            method: "GET",
+            signal: thisController.signal
+        });
 
         if (!response.ok) {
-            throw new Error(
-                response.status === 404
-                    ? "Country not found. Check the spelling."
-                    : "Unable to fetch country information."
-            );
+            throw new Error(`Server returned HTTP ${response.status}`);
         }
 
         const data = await response.json();
 
+        if (!Array.isArray(data) || data.length === 0) {
+            throw new Error("No matching country found.");
+        }
+
         second.innerHTML = "";
 
-        data.forEach((countryData, index) => {
+        data.forEach((x, index) => {
+
             if (index > 0) {
-                const separator = document.createElement("div");
-                separator.style.gridColumn = "1 / -1";
-                separator.textContent = "Other matching country";
-                second.appendChild(separator);
+                const heading = document.createElement("h3");
+                heading.textContent = "Another matching country";
+                second.appendChild(heading);
             }
 
-            showCountry(countryData);
+            showCountry(x);
+
         });
 
     } catch (error) {
+
         if (error.name === "AbortError") return;
 
         second.innerHTML = "";
-        generate("Error", error.message);
 
-        console.error(error);
+        generate(
+            "Error",
+            error.message === "Failed to fetch"
+                ? "Network or CORS error. Check your internet connection and browser console."
+                : error.message
+        );
+
+        console.error("Country API Error:", error);
 
     } finally {
-        currentRequest = null;
+
+        if (controller === thisController) {
+            controller = null;
+        }
+
     }
 }
+
+nameInput.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+        getAPIData();
+    }
+});
