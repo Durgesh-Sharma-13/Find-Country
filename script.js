@@ -1,81 +1,128 @@
-let center = document.querySelector(".center")
-let first = document.querySelector(".first")
-let nameInput = document.querySelector("#name")
-let second = document.querySelector(".second")
+
+let center = document.querySelector(".center");
+let nameInput = document.querySelector("#name");
+let second = document.querySelector(".second");
 
 function generate(key, value) {
-    let keyDiv = document.createElement("Div")
-    keyDiv.classList.add("key")
-    keyDiv.innerHTML = key
+    let keyDiv = document.createElement("div");
+    keyDiv.classList.add("key");
+    keyDiv.textContent = key;
 
-    let valueDiv = document.createElement("Div")
-    valueDiv.classList.add("value")
+    let valueDiv = document.createElement("div");
+    valueDiv.classList.add("value");
 
-    
     if (key === "flag") {
-        let img = document.createElement("img")
-        img.src = value
-        valueDiv.appendChild(img)
-
+        let img = document.createElement("img");
+        img.src = value;
+        img.alt = "Country Flag";
+        valueDiv.appendChild(img);
     }
     else if (key === "maps") {
-        let a = document.createElement("a")
-        a.href = value
-        a.innerHTML = "Click Here to Open google Map"
-        valueDiv.appendChild(a)
+        let a = document.createElement("a");
+        a.href = value;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = "Click Here to Open Google Maps";
+        valueDiv.appendChild(a);
     }
     else {
-        valueDiv.innerHTML = value
+        valueDiv.textContent = value;
     }
 
+    let itemsDiv = document.createElement("div");
+    itemsDiv.classList.add("items");
 
-    let itemsDiv = document.createElement("Div")
-    itemsDiv.classList.add("items")
-    itemsDiv.appendChild(keyDiv)
-    itemsDiv.appendChild(valueDiv)
-    second.appendChild(itemsDiv)
+    itemsDiv.appendChild(keyDiv);
+    itemsDiv.appendChild(valueDiv);
+
+    second.appendChild(itemsDiv);
 }
-function getAPIData() {
-  
 
-    let country = nameInput.value.trim()
+async function getAPIData() {
 
-    if (!country) return
+    let country = nameInput.value.trim();
 
+    if (!country) {
+        alert("Please enter a country name");
+        return;
+    }
 
-    let request = new XMLHttpRequest()
-    request.open("get", "https://restcountries.com/v3.1/name/" + country)
-    request.send()
+    try {
 
+        let response = await fetch(
+            "https://restcountries.com/v3.1/name/" +
+            encodeURIComponent(country)
+        );
 
-    request.addEventListener("load", () => {
-        let data = JSON.parse(request.responseText)
-        center.removeChild(second)
-        second = document.createElement("Div")
-        second.classList.add("second")
-        center.appendChild(second)
+        if (!response.ok) {
+            throw new Error("Country not found!");
+        }
+
+        let data = await response.json();
+
+        // Clear previous results
+        second.innerHTML = "";
 
         data.forEach(x => {
-            generate("name", x.name.official)
-            generate("capital", x.capital)
-            generate("currencies",  Object.values(Object.values(x.currencies)[0]))
-            generate("flag", x.flags.png)
-            // generate("area", x.area)
-            generate("area", x.area.toLocaleString() + " km²")
-            generate("population",x.population)
-            generate("region", x.region)
-            generate("subregion", x.subregion)
-            generate("continents", x.continents)
-            generate("timezones", x.timezones)
-            generate("landlocked", x.landlocked)
-            generate("independent", x.independent)
-            generate("unMember", x.unMember)
-            generate("maps", x.maps.googleMaps)
-            generate("languages", Object.values(x.languages))
-            // generate("states",x.states)
+
+            generate("name", x.name.official);
+
+            generate("capital", x.capital?.join(", ") || "N/A");
+
+            generate(
+                "currencies",
+                x.currencies
+                    ? Object.values(x.currencies)
+                        .map(c => `${c.name} (${c.symbol || "N/A"})`)
+                        .join(", ")
+                    : "N/A"
+            );
+
+            generate("flag", x.flags.png);
+
+            generate(
+                "area",
+                x.area.toLocaleString() + " km²"
+            );
+
+            generate(
+                "population",
+                x.population.toLocaleString()
+            );
+
+            generate("region", x.region);
+
+            generate("subregion", x.subregion || "N/A");
+
+            generate("continents", x.continents.join(", "));
+
+            generate("timezones", x.timezones.join(", "));
+
+            generate("landlocked", String(x.landlocked));
+
+            generate("independent", String(x.independent));
+
+            generate("unMember", String(x.unMember));
+
+            generate("maps", x.maps.googleMaps);
+
+            generate(
+                "languages",
+                x.languages
+                    ? Object.values(x.languages).join(", ")
+                    : "N/A"
+            );
 
         });
-    })
+
+    }
+    catch (error) {
+
+        second.innerHTML = "";
+
+        generate("Error", error.message);
+
+        console.error(error);
+
+    }
 }
-getAPIData()
-  
